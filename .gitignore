@@ -1,0 +1,24 @@
+# Python environment and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Pipeline outputs - regenerate with: python src/run_pipeline.py --config config/pipeline.yaml
+data/processed/*
+!data/processed/.gitkeep
+
+# Tableau temporary / backup files
+*.tmp
+*.twbr
+~*.twb
+~*.twbx
+tableau/**/*.hyper
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

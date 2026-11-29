@@ -1,0 +1,52 @@
+# Pipeline configuration for the Supply Chain Inventory Analytics Dashboard.
+# All paths are relative to the project root. Change values here, not in code.
+
+paths:
+  raw_file: data/raw/retail_store_inventory.csv
+  processed_dir: data/processed
+  clean_file: data/processed/inventory_clean.csv
+  cleaning_report: data/processed/cleaning_report.json
+  # Outputs of transform.py (star-schema style tables)
+  fact_file: data/processed/fact_inventory_daily.csv
+  dim_date_file: data/processed/dim_date.csv
+  dim_store_file: data/processed/dim_store.csv
+  dim_product_file: data/processed/dim_product.csv
+  dim_category_file: data/processed/dim_category.csv
+  dim_region_file: data/processed/dim_region.csv
+  transform_report: data/processed/transform_report.json
+
+cleaning:
+  # Keep only full calendar years (drops the single trailing 2024-01-01 day).
+  date_start: "2022-01-01"
+  date_end: "2023-12-31"
+  # Grain of the dataset: one row per store x product x day.
+  grain: [date, store_id, product_id]
+  # Rows missing any of these cannot be used for KPIs and are dropped.
+  required_columns: [date, store_id, product_id, inventory_level, units_sold, price]
+  # Demand forecast below 0 is not meaningful; clip to 0 (see KPI doc, Data source section).
+  clip_negative_forecast: true
+  # Valid discount range in percent; values outside are clipped.
+  discount_min: 0
+  discount_max: 100
+
+kpi:
+  # Used by transform.py (Task 1 KPI doc, Configurable thresholds section).
+  ads_window_days: 30
+  ads_min_periods: 7
+  overstock_dos_threshold: 4.0
+  low_stock_dos_threshold: 0.5
+
+health:
+  # Monthly Green/Amber/Red rule per store-product (KPI doc v2 - pending SME confirmation).
+  # Rates are percentages. Red if either rate is above its amber limit;
+  # Amber if either rate is above its green limit; otherwise Green.
+  green_max_stockout_pct: 0.0
+  amber_max_stockout_pct: 5.0
+  green_max_overstock_pct: 5.0
+  amber_max_overstock_pct: 10.0
+
+outputs:
+  # Outputs of kpis.py
+  kpi_summary_file: data/processed/kpi_summary.csv
+  health_monthly_file: data/processed/health_status_monthly.csv
+  kpi_report: data/processed/kpi_report.json
