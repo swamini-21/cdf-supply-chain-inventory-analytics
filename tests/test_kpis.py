@@ -81,35 +81,52 @@ def test_filter_fact():
     assert len(kpis.filter_fact(f, stores=["S001"], end="2022-01-01")) == 1
 
 
-# ---- health status -------------------------------------------------------- #
-HEALTH = {"green_max_stockout_pct": 0.0, "amber_max_stockout_pct": 5.0,
-          "green_max_overstock_pct": 5.0, "amber_max_overstock_pct": 10.0}
+# ---- health status (SME-confirmed rule) ---------------------------------- #
+HEALTH = {"green_max_stockout_pct": 1.0, "amber_max_stockout_pct": 2.0,
+          "green_max_overstock_pct": 3.0, "amber_max_overstock_pct": 6.0}
 
 
 def test_classify_health_boundaries():
-    stockout = pd.Series([0.0, 0.0, 3.0, 5.0, 6.0, 0.0, 0.0])
-    over = pd.Series([5.0, 6.0, 0.0, 0.0, 0.0, 10.0, 11.0])
+    # Limits are inclusive: exactly 1% / 3% is Green, exactly 2% / 6% is Amber
+    stockout = pd.Series([1.0, 1.1, 2.0, 2.1, 0.0, 0.0, 0.0, 0.0])
+    over = pd.Series([3.0, 0.0, 0.0, 0.0, 3.1, 6.0, 6.1, 0.0])
     assert list(kpis.classify_health(stockout, over, HEALTH)) == \
-        ["Green", "Amber", "Amber", "Amber", "Red", "Amber", "Red"]
+        ["Green", "Amber", "Amber", "Red", "Amber", "Amber", "Red", "Green"]
 
 
 def test_classify_health_missing_overstock():
-    # No valid DoS days in the month -> judged on stockout only
-    status = kpis.classify_health(pd.Series([0.0]), pd.Series([np.nan]), HEALTH)
-    assert list(status) == ["Green"]
+    # No valid DoS days -> judged on stockout only
+    assert list(kpis.classify_health(pd.Series([0.5]), pd.Series([np.nan]), HEALTH)) == ["Green"]
 
 
-def test_health_status_monthly():
-    dates = pd.date_range("2022-01-01", periods=31, freq="D")
-    f = pd.DataFrame({
-        "date": dates, "store_id": "S001", "product_id": "P0001",
-        "is_stockout_day": [True, True] + [False] * 29,   # 2 / 31 = 6.45% -> Red
-        "is_overstock": False, "is_low_stock": False, "days_of_supply": 2.0,
+def _item_rows(store, product, stockout_days, overstock_days, n=100):
+    return pd.DataFrame({
+        "date": pd.date_range("2022-01-01", periods=n, freq="D"),
+        "store_id": store, "product_id": product,
+        "is_stockout_day": [True] * stockout_days + [False] * (n - stockout_days),
+        "is_overstock": [True] * overstock_days + [False] * (n - overstock_days),
+        "is_low_stock": False, "days_of_supply": 2.0,
     })
-    out = kpis.health_status_monthly(f, HEALTH)
-    assert len(out) == 1
-    assert out.loc[0, "stockout_rate_pct"] == pytest.approx(6.452)
-    assert out.loc[0, "health_status"] == "Red"
+
+
+def test_health_status_by_item():
+    f = pd.concat([
+        _item_rows("S001", "P0001", stockout_days=1, overstock_days=3),  # 1% / 3%  -> Green
+        _item_rows("S001", "P0002", stockout_days=0, overstock_days=5),  # 0% / 5%  -> Amber
+        _item_rows("S002", "P0001", stockout_days=3, overstock_days=0),  # 3% / 0%  -> Red
+    ], ignore_index=True)
+    out = kpis.health_status_by_item(f, HEALTH).set_index(["store_id", "product_id"])
+    assert out.loc[("S001", "P0001"), "health_status"] == "Green"
+    assert out.loc[("S001", "P0002"), "health_status"] == "Amber"
+    assert out.loc[("S002", "P0001"), "health_status"] == "Red"
+    assert out.loc[("S002", "P0001"), "stockout_rate_pct"] == pytest.approx(3.0)
+
+
+def test_overall_health_status():
+    # Totals: 4 stockout days / 300 = 1.33% -> Amber
+    f = pd.concat([_item_rows("S001", "P0001", 1, 0), _item_rows("S001", "P0002", 3, 0),
+                   _item_rows("S002", "P0001", 0, 0)], ignore_index=True)
+    assert kpis.overall_health_status(f, HEALTH) == "Amber"
 
 
 # ---- baselines on the real data (KPI doc v2) ------------------------------ #
@@ -133,3 +150,13 @@ def test_baselines_match_kpi_doc():
     }
     for kpi, (value, tol) in expected.items():
         assert s[kpi] == pytest.approx(value, abs=tol), kpi
+
+
+@pytest.mark.skipif(not FACT_FILE.exists(), reason="Run the pipeline first to create the fact table")
+def test_health_baseline_matches_sme():
+    fact = kpis.load_fact(FACT_FILE)
+    items = kpis.health_status_by_item(fact, HEALTH)
+    assert items["health_status"].value_counts().to_dict() == {"Green": 65, "Amber": 33, "Red": 2}
+    red = set(items.loc[items["health_status"] == "Red", ["store_id", "product_id"]].itertuples(index=False))
+    assert red == {("S001", "P0002"), ("S003", "P0003")}
+    assert kpis.overall_health_status(fact, HEALTH) == "Green"

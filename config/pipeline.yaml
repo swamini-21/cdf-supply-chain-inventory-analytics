@@ -37,16 +37,18 @@ kpi:
   low_stock_dos_threshold: 0.5
 
 health:
-  # Monthly Green/Amber/Red rule per store-product (KPI doc v2 - pending SME confirmation).
-  # Rates are percentages. Red if either rate is above its amber limit;
-  # Amber if either rate is above its green limit; otherwise Green.
-  green_max_stockout_pct: 0.0
-  amber_max_stockout_pct: 5.0
-  green_max_overstock_pct: 5.0
-  amber_max_overstock_pct: 10.0
+  # Green/Amber/Red rule, scored per store-product over the selected period
+  # (confirmed by supply chain SME, Nov 2026). Rates are percentages.
+  #   Green: stockout <= green limit AND overstock <= green limit
+  #   Amber: either rate above its green limit, up to 2x
+  #   Red:   either rate above 2x (the amber limit)
+  green_max_stockout_pct: 1.0
+  amber_max_stockout_pct: 2.0
+  green_max_overstock_pct: 3.0
+  amber_max_overstock_pct: 6.0
 
 outputs:
   # Outputs of kpis.py
   kpi_summary_file: data/processed/kpi_summary.csv
-  health_monthly_file: data/processed/health_status_monthly.csv
+  health_status_file: data/processed/health_status_by_item.csv
   kpi_report: data/processed/kpi_report.json

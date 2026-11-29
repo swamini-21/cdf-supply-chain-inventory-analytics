@@ -67,7 +67,7 @@ python src/kpis.py --config config/pipeline.yaml
 python -m pytest -v
 ```
 
-Expected result on the provided dataset: 73,100 rows in, 73,000 rows out; 29 tests pass.
+Expected result on the provided dataset: 73,100 rows in, 73,000 rows out; 31 tests pass.
 
 ## Step 1 — Cleaning (`clean.py`)
 
@@ -144,12 +144,13 @@ Calculates the 10 KPIs from *Inventory KPI Definitions — v2* for any selection
 | Supporting | Demand Variability (CV) | 0.80 |
 | Supporting | Promotion Uplift | −0.04% |
 
-**Health status** scores each store-product per month (rule pending SME confirmation):
-Red if stockout rate > 5% or overstock rate > 10%; Amber if stockout rate > 0% or overstock rate > 5%;
-otherwise Green. Result: 70.4% Green, 21.7% Amber, 7.9% Red.
+**Health status** scores each store-product over the selected period (rule confirmed by the supply chain SME):
+Green if stockout rate ≤ 1% and overstock rate ≤ 3%; Amber if either rate is above its Green limit, up to 2×;
+Red if stockout rate > 2% or overstock rate > 6%. One overall status is also calculated on the totals.
+Result: 65 Green, 33 Amber, 2 Red (S001-P0002, S003-P0003); overall Green.
 
-Outputs: `kpi_summary.csv`, `health_status_monthly.csv`, `kpi_report.json`.
-`tests/test_kpis.py` includes a baseline test that fails if any KPI drifts from the documented values.
+Outputs: `kpi_summary.csv`, `health_status_by_item.csv`, `kpi_report.json`.
+`tests/test_kpis.py` includes baseline tests that fail if any KPI or the health status split drifts from the documented values.
 
 ## Configuration
 

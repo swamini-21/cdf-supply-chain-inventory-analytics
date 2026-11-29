@@ -13,15 +13,16 @@ defined in "Inventory KPI Definitions - v2":
     6. Inventory Value on Hand
 
 It also scores Inventory Health Status (Green / Amber / Red) per store-product
-per month, using the cut-offs in config/pipeline.yaml -> health.
+over the selected period, plus one overall status on the totals, using the
+cut-offs in config/pipeline.yaml -> health (confirmed by the supply chain SME).
 
 Every KPI function takes a (filtered) fact DataFrame, so the same code gives the
 numbers for any dashboard selection. Use filter_fact() to slice the data.
 
 Outputs (paths in config/pipeline.yaml -> outputs):
     kpi_summary.csv            one row per KPI: tier, name, value, unit (all data)
-    health_status_monthly.csv  one row per store x product x month with rates + status
-    kpi_report.json            KPI values + health status distribution
+    health_status_by_item.csv  one row per store-product with rates + status
+    kpi_report.json            KPI values, overall status, status distribution, Red items
 
 Usage (from project root):
     python src/kpis.py --config config/pipeline.yaml
@@ -170,27 +171,28 @@ def kpi_summary(fact: pd.DataFrame) -> pd.DataFrame:
 
 
 # --------------------------------------------------------------------------- #
-# Inventory Health Status (monthly, per store-product)
+# Inventory Health Status (per store-product + overall)
 # --------------------------------------------------------------------------- #
-def classify_health(stockout_pct: pd.Series, overstock_pct: pd.Series, health: dict) -> np.ndarray:
+def classify_health(stockout_pct, overstock_pct, health: dict) -> np.ndarray:
     """
-    Apply the Green / Amber / Red rule.
-      Red   : stockout > amber limit OR overstock > amber limit
+    Apply the Green / Amber / Red rule (confirmed by the supply chain SME).
+      Red   : stockout > amber limit OR overstock > amber limit   (above 2x)
       Amber : stockout > green limit OR overstock > green limit
-      Green : otherwise
-    A missing overstock rate (no valid days_of_supply in the month) is judged on stockout only.
+      Green : otherwise (both rates within their green limits)
+    A missing overstock rate (no valid days_of_supply) is judged on stockout only.
+    Accepts scalars or Series.
     """
-    over = overstock_pct.fillna(0)
-    red = (stockout_pct > health["amber_max_stockout_pct"]) | (over > health["amber_max_overstock_pct"])
-    amber = (stockout_pct > health["green_max_stockout_pct"]) | (over > health["green_max_overstock_pct"])
+    stockout = pd.Series(stockout_pct, dtype=float)
+    over = pd.Series(overstock_pct, dtype=float).fillna(0)
+    red = (stockout > health["amber_max_stockout_pct"]) | (over > health["amber_max_overstock_pct"])
+    amber = (stockout > health["green_max_stockout_pct"]) | (over > health["green_max_overstock_pct"])
     return np.select([red, amber], ["Red", "Amber"], default="Green")
 
 
-def health_status_monthly(fact: pd.DataFrame, health: dict) -> pd.DataFrame:
-    """One row per store x product x month with stockout rate, overstock rate and status."""
-    df = fact.assign(year_month=fact["date"].dt.strftime("%Y-%m"),
-                     dos_valid=fact["days_of_supply"].notna())
-    g = df.groupby(SP + ["year_month"])
+def health_status_by_item(fact: pd.DataFrame, health: dict) -> pd.DataFrame:
+    """One row per store-product for the selected period: day counts, rates and status."""
+    df = fact.assign(dos_valid=fact["days_of_supply"].notna())
+    g = df.groupby(SP)
     out = pd.DataFrame({
         "days": g.size(),
         "stockout_days": g["is_stockout_day"].sum(),
@@ -204,8 +206,13 @@ def health_status_monthly(fact: pd.DataFrame, health: dict) -> pd.DataFrame:
     return out
 
 
+def overall_health_status(fact: pd.DataFrame, health: dict) -> str:
+    """Single status for the whole selection, from the total stockout and overstock rates."""
+    return str(classify_health(stockout_rate(fact), overstock_rate(fact), health)[0])
+
+
 def health_distribution(health_df: pd.DataFrame) -> dict:
-    """Share of store-product-months in each status, in %."""
+    """Share of store-products in each status, in %."""
     shares = health_df["health_status"].value_counts(normalize=True) * 100
     return {s: round(float(shares.get(s, 0.0)), 2) for s in ["Green", "Amber", "Red"]}
 
@@ -220,23 +227,27 @@ def run(config_path: str | Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     fact = load_fact(root / cfg["paths"]["fact_file"])
 
     summary = kpi_summary(fact)
-    health_df = health_status_monthly(fact, cfg["health"])
+    health_df = health_status_by_item(fact, cfg["health"])
 
     out = {k: root / v for k, v in cfg["outputs"].items()}
     summary.to_csv(out["kpi_summary_file"], index=False)
-    health_df.to_csv(out["health_monthly_file"], index=False)
+    health_df.to_csv(out["health_status_file"], index=False)
     report = {
         "rows": len(fact),
         "kpis": {r.kpi: r.value for r in summary.itertuples()},
-        "health_status_pct": health_distribution(health_df),
-        "health_rows": len(health_df),
+        "overall_health_status": overall_health_status(fact, cfg["health"]),
+        "health_status_pct_of_items": health_distribution(health_df),
+        "red_items": health_df.loc[health_df["health_status"] == "Red", SP]
+                              .apply(lambda r: f"{r.store_id}-{r.product_id}", axis=1).tolist(),
     }
     with open(out["kpi_report"], "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
 
     for r in summary.itertuples():
         logger.info("%-11s %-26s %14s %s", r.tier, r.kpi, f"{r.value:,.2f}", r.unit)
-    logger.info("Health status (%% of store-product months): %s", report["health_status_pct"])
+    logger.info("Overall health status: %s", report["overall_health_status"])
+    logger.info("Health status (%% of store-products): %s", report["health_status_pct_of_items"])
+    logger.info("Red items: %s", report["red_items"])
     return summary, health_df
 
 
