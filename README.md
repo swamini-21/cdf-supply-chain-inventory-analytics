@@ -19,18 +19,28 @@ inventory-analytics/
 ├── data/
 │   ├── raw/                   # source CSV (not modified)
 │   └── processed/             # pipeline outputs
+├── docs/
+│   └── tableau_setup.md       # Tableau install, data connection, conventions
 ├── src/
 │   ├── clean.py               # step 1: cleaning
 │   ├── transform.py           # step 2: transformation
-│   ├── kpis.py                # step 3: KPIs + monthly health status
+│   ├── kpis.py                # step 3: KPIs + health status
 │   └── run_pipeline.py        # runs all three steps
 ├── tests/
 │   ├── conftest.py            # shared fixtures (sample raw data with known issues)
 │   ├── test_clean.py
 │   ├── test_kpis.py
 │   └── test_transform.py
+├── tableau/
+│   ├── workbooks/             # .twbx workbooks
+│   └── assets/                # images, screenshots
 └── requirements.txt
 ```
+
+## Tableau
+
+Dashboards are built in Tableau Desktop Public Edition and published to Tableau Public.
+See [docs/tableau_setup.md](docs/tableau_setup.md) for installation, data connection and workbook conventions.
 
 ## Setup
 
