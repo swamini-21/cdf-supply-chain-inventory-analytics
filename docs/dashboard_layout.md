@@ -12,7 +12,9 @@ KPI definitions follow *Inventory KPI Definitions — v2*; Tableau setup follows
 
 ## 1. Page structure
 
-Three pages, each answering one question. Navigation buttons in the header move between them.
+Three pages, each answering one question. Navigation uses Tableau's sheet tabs: all worksheets are
+hidden (*Hide All Sheets*), so only the three dashboards appear as tabs. Publish to Tableau Public with
+**Show Sheets as Tabs** ticked.
 
 | Page | Question it answers | Audience (PRD persona) |
 | --- | --- | --- |
@@ -24,10 +26,10 @@ Every page shares the same frame:
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│ Header (50 px): title · page navigation buttons · data as-of note       │
+│ Header (50 px): page title · subtitle (question the page answers)       │
 ├─────────────────────────────────────────────────────────────────────────┤
 │ Filter bar (60 px): Date range · Store · Product · Category · Region ·  │
-│                     [Supplier - placeholder] · Threshold settings ▼     │
+│                     4 threshold parameters · Supplier: n/a note         │
 ├─────────────────────────────────────────────────────────────────────────┤
 │ Content area (658 px) - page-specific, see below                        │
 └─────────────────────────────────────────────────────────────────────────┘
@@ -41,7 +43,7 @@ Every page shares the same frame:
 ┌──────────┬──────────┬──────────┬──────────┬──────────┬──────────┬──────────┐
 │ Turnover │ Days of  │ Stockout │ Overstock│ Forecast │ Inventory│ Overall  │  KPI band
 │ 181.5/yr │ Supply   │ Rate     │ Rate     │ WAPE     │ Value    │ Health   │  (130 px)
-│ sparkline│ 2.01 d   │ 0.51%    │ 2.53%    │ 6.09%    │ $1.52M/d │ ● GREEN  │
+│          │ 2.01 d   │ 0.51%    │ 2.53%    │ 6.09%    │ $1.52M/d │ ● GREEN  │
 ├──────────┴──────────┴────────┬─┴──────────┴──────────┴──────────┴──────────┤
 │ Items by health status       │ Daily stock status by month                 │  (260 px)
 │ (100% bar: Green/Amber/Red)  │ (stacked bar: Low / Healthy / Overstock)    │
@@ -71,12 +73,12 @@ Clicking a dot or a grid cell filters the item table (dashboard filter action).
 
 ```
 ┌─────────────────────────────────────┬─────────────────────────────────────┐
-│ Forecast WAPE and bias by month     │ Forecast bias by category           │  (329 px)
-│ (dual line, bias reference at 0)    │ (diverging bar around 0)            │
+│ Forecast WAPE and bias by month     │ Forecast bias by product            │  (329 px)
+│ (dual-axis line, synchronized)      │ (sorted bar + average line)         │
 ├─────────────────────┬───────────────┴──────────┬──────────────────────────┤
-│ Demand variability  │ Promotion vs non-promo   │ Net revenue by month     │  (329 px)
-│ by product (bar,    │ avg units sold (bar +    │ (line, colour by         │
-│ median ref. line)   │ uplift % label)          │ category optional)       │
+│ Demand variability  │ Net revenue by month     │ Promotion vs non-promo   │  (329 px)
+│ by product (dot     │ (line)                   │ avg units sold (bar +    │
+│ plot, 5 stores each)│                          │ uplift caption)          │
 └─────────────────────┴──────────────────────────┴──────────────────────────┘
 ```
 
@@ -84,7 +86,7 @@ Clicking a dot or a grid cell filters the item table (dashboard filter action).
 
 | Element | Chart type | Why this chart |
 | --- | --- | --- |
-| Core KPI cards (×6) | Big number + label; sparkline on Turnover and Inventory Value | Fast read of current state; sparkline shows direction without a full chart |
+| Core KPI cards (×6) | Big number + label (one sheet: Measure Names × Measure Values) | Fast read of current state; one sheet keeps formatting and filters consistent. Sparklines deferred to polish |
 | Overall health badge | Coloured circle + status word | One glance answer to "are we OK?" |
 | Items by health status | 100% stacked bar | Parts of a whole across only 3 categories; easier to compare than a pie |
 | Daily stock status by month | Stacked bar by month | Shows how the mix of Low / Healthy / Overstock days shifts over time |
@@ -93,10 +95,10 @@ Clicking a dot or a grid cell filters the item table (dashboard filter action).
 | Stockout vs overstock rate | Scatter with reference lines | Both health inputs at once; the limit lines turn it into Green / Amber / Red zones, so problem items stand out |
 | Health status grid | Heatmap (stores × products) | 5 × 20 items fit on one screen; colour shows status by location |
 | Item detail table | Text table, sorted Red first | Exact numbers for the items an analyst acts on |
-| WAPE and bias by month | Dual line, zero line on bias | Size and direction of forecast error over time |
-| Bias by category | Diverging bar | Positive (over-forecast) vs negative (under-forecast) read instantly |
-| Demand variability | Bar by product + median reference line | Ranks unpredictable products against the typical level (0.80) |
-| Promotion effect | Side-by-side bar + uplift label | Direct comparison of the two averages |
+| WAPE and bias by month | Dual-axis line, synchronized axes; caption explains the two colours | Size and direction of forecast error over time |
+| Bias by product | Sorted bar + average line (≈ +3.7%) | Bias is positive for every product (+3.46% to +3.95%) and every category (+3.6% to +3.8%), so a diverging bar would have nothing on the negative side. Product level shows the spread; category level was almost flat |
+| Demand variability | Dot plot: one row per product, one dot per store, median with quartiles band | CV is defined per store-product (median 0.80); dots show both the spread across stores and which products are unpredictable |
+| Promotion effect | Side-by-side bar + uplift caption | Direct comparison of the two averages (136.5 vs 136.4). A pie was considered and rejected: the two averages are not parts of a whole |
 | Net revenue by month | Line | Trend in money terms |
 
 ## 4. Filters and interactive elements
@@ -114,11 +116,13 @@ Clicking a dot or a grid cell filters the item table (dashboard filter action).
 | Green stockout limit | Parameter, default 1% | Health status | Red limit = 2× |
 | Green overstock limit | Parameter, default 3% | Health status | Red limit = 2× |
 | Item selection | Filter action (scatter / grid → table) | Page 2 | |
-| Page navigation | Navigation buttons | Header | |
+| Page navigation | Sheet tabs (worksheets hidden) | Workbook | Navigation buttons were considered; tabs are enough for 3 pages |
 | Tooltips | On every chart | All pages | Show the KPI value plus the counts behind it |
 
 Filters are applied to all worksheets using this data source (*Apply to Worksheets → All Using This Data Source*).
-Threshold parameters sit in a collapsible "Threshold settings" container to keep the filter bar clean.
+The four threshold parameters are shown in the filter bar on the Overview page with short titles; parameter
+values apply to the whole workbook, so the other pages follow the same settings. A collapsible
+show/hide container was tried and dropped: the controls fit in the bar and are a feature the SME asked for.
 
 ## 5. Parameters
 
@@ -137,11 +141,15 @@ All in the `Inventory (star)` data source. Rates are fractions formatted as %.
 
 ### Flags (row level, respond to parameters)
 
+The pipeline also writes `is_overstock`, `is_low_stock` and `stock_status` using the fixed default
+thresholds. The calculated fields below recalculate from the parameters; with defaults they must match
+the pipeline columns (Healthy 67,949 · Low 2,618 · Overstock 1,833 · Unknown 600).
+
 | Field | Formula |
 | --- | --- |
 | `Overstock Day` | `[days_of_supply] > [Overstock Threshold]` |
 | `Low Stock Day` | `[days_of_supply] < [Low-stock Threshold]` |
-| `Stock Status` | `IF ISNULL([days_of_supply]) THEN "Unknown" ELSEIF [days_of_supply] < [Low-stock Threshold] THEN "Low" ELSEIF [days_of_supply] > [Overstock Threshold] THEN "Overstock" ELSE "Healthy" END` |
+| `Stock Status (Dynamic)` | `IF ISNULL([days_of_supply]) THEN "Unknown" ELSEIF [days_of_supply] < [Low-stock Threshold] THEN "Low" ELSEIF [days_of_supply] > [Overstock Threshold] THEN "Overstock" ELSE "Healthy" END` |
 
 ### Core KPIs (aggregate)
 
@@ -163,8 +171,13 @@ the day counts cancel. `COUNT([days_of_supply])` skips blanks, matching the doc'
 | --- | --- | --- |
 | `Forecast Bias` | `SUM([forecast_error]) / SUM([units_sold])` | +3.71% |
 | `Net Revenue` | `SUM([net_revenue])` | $494.3M |
-| `Demand CV` | `STDEV([units_sold]) / AVG([units_sold])` — used with store and product in the view | median 0.80 |
+| `Demand CV` | `SQRT((SUM([units_sold] * [units_sold]) - SUM([units_sold]) ^ 2 / COUNT([units_sold])) / (COUNT([units_sold]) - 1)) / AVG([units_sold])` — used with store and product in the view | median 0.80; S001-P0001 = 0.79 |
 | `Promotion Uplift` | `AVG(IF [holiday_promotion] = 1 THEN [units_sold] END) / AVG(IF [holiday_promotion] = 0 THEN [units_sold] END) - 1` | −0.04% |
+
+`Demand CV` writes the sample standard deviation out in sums; the result is identical to
+`STDEV([units_sold]) / AVG([units_sold])`, and either formula works. If it shows blanks, the cause is a
+reversed relationship cardinality, not the formula: set `fact_inventory_daily.csv` to **Many** and each
+lookup table to **One** (see the setup guide's Troubleshooting).
 
 ### Health status
 
@@ -183,6 +196,20 @@ why the date, store and product filters are added to context.
 **Check:** with defaults and no filters, `Item Health Status` counts are Green 65, Amber 33, Red 2,
 matching `Health by item (reference)`.
 
+### Helper fields
+
+| Field | Formula | Used in |
+| --- | --- | --- |
+| `Red Stockout Limit` | `2 * [Green Stockout Limit]` | Scatter reference line |
+| `Red Overstock Limit` | `2 * [Green Overstock Limit]` | Scatter reference line |
+| `Item` | `[store_id] + " - " + [product_id]` | Item table rows; lets items sort across stores |
+| `Item Count` | `COUNTD(STR([store_id]) + "-" + STR([product_id]))` | 100% health bar (Percent of Total) |
+| `Low Stock Days` | `SUM(IIF([Low Stock Day], 1, 0))` | Item table |
+
+Display aliases: `Inventory Value on Hand` shows as **Inventory Value / day** (the fact table already
+has an `inventory_value` column, so the field itself is not renamed); `holiday_promotion` 0 / 1 shows as
+**No promotion** / **Promotion**.
+
 ## 7. Visual conventions
 
 | Element | Value |
@@ -200,4 +227,5 @@ Stock status uses different colours from health status, so "Low" days are never 
 
 - **Supplier filter:** required by the PRD; no supplier field in the data (team decision pending).
 - **Tool deviation:** Tableau Public instead of Dash/Streamlit, pending PM confirmation.
-- **Polish:** final formatting, tooltips wording and mobile layout come after this initial layout.
+- **Polish:** sparklines on the KPI cards, tooltip wording, final formatting and a mobile layout come after
+  this initial layout.
